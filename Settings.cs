@@ -17,6 +17,7 @@ internal sealed class Settings
     public int PlowMinutes { get; set; } = 3;
     public bool ReduceLoad { get; set; } = true;
     public bool ShowOnTaskbar { get; set; } = true;
+    public bool OnlyInTray { get; set; }
 
     private static readonly string DirectoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopSnow");

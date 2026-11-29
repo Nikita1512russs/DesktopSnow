@@ -14,7 +14,8 @@ internal static class Program
             CheckRenderingAndInteraction();
             CheckSnowfallBehindWindows();
             CheckTaskbarMinimize();
-            Console.WriteLine("Desktop coverage, rendering, interaction, and taskbar checks passed.");
+            CheckTrayOnlyMode();
+            Console.WriteLine("Desktop coverage, rendering, interaction, taskbar, and tray checks passed.");
             return 0;
         }
         catch (Exception error)
@@ -247,6 +248,44 @@ internal static class Program
         SendMessage(card.Handle, wmSystemCommand, scMinimize, 0);
         SendMessage(card.Handle, wmSystemCommand, scClose, 0);
         Check(exited && card.IsDisposed, "Closing a minimized taskbar window must exit Desktop Snow.");
+    }
+
+    private static void CheckTrayOnlyMode()
+    {
+        foreach (bool showOnTaskbar in new[] { true, false })
+        {
+            var settings = new Settings { ShowOnTaskbar = showOnTaskbar, OnlyInTray = true };
+            using var card = new SettingsForm(settings, SystemIcons.Application,
+                () => { }, () => { }, () => { }, () => Task.FromResult(true));
+            using var context = new ApplicationContext(card);
+            bool exited = false;
+            context.ThreadExit += (_, _) => exited = true;
+
+            card.ShowLauncher();
+            Check(!card.Visible && !card.ShowInTaskbar, "Tray-only startup should hide both launch buttons.");
+            card.Expand();
+            Check(card.Visible && !card.ShowInTaskbar, "Opening from the tray should show the settings without a taskbar button.");
+            card.Collapse();
+            Check(!card.Visible && !exited, "Collapsing to the tray must hide the card and leave Desktop Snow running.");
+            card.Expand();
+            Check(card.Visible, "The tray should reopen a hidden settings card.");
+
+            var trayOnly = FindCheckBox(card, "Только в трее (у часов)");
+            var taskbar = FindCheckBox(card, "Значок на панели задач");
+            Check(trayOnly.Checked && !taskbar.Enabled, "The tray-only option must override the taskbar checkbox.");
+            trayOnly.Checked = false;
+            Check(!settings.OnlyInTray && card.ShowInTaskbar == showOnTaskbar && taskbar.Enabled && !exited,
+                "Turning off tray-only mode must restore the previous taskbar preference.");
+            trayOnly.Checked = true;
+            Check(settings.OnlyInTray && !card.ShowInTaskbar && card.Visible && !exited,
+                "Enabling tray-only mode should leave settings open so users can apply the change.");
+        }
+
+        static IEnumerable<Control> Descendants(Control parent) =>
+            parent.Controls.Cast<Control>().SelectMany(child => Descendants(child).Prepend(child));
+
+        static CheckBox FindCheckBox(Control parent, string text) =>
+            Descendants(parent).OfType<CheckBox>().Single(control => control.Text == text);
     }
 
     [DllImport("user32", EntryPoint = "SendMessageW")]

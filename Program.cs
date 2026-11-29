@@ -92,9 +92,7 @@ internal sealed class TrayApplication : ApplicationContext
 
     private void ShowForm()
     {
-        SettingsForm panel = EnsureForm();
-        panel.ShowLauncher();
-        panel.Expand();
+        EnsureForm().Expand();
     }
 
     private SettingsForm EnsureForm()

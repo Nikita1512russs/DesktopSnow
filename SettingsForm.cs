@@ -9,6 +9,7 @@ internal sealed class SettingsForm : Form
     public static readonly Color Ink = Color.FromArgb(247, 247, 247);
     public static readonly Color Muted = Color.FromArgb(210, 210, 210);
     public static readonly Color Accent = Color.FromArgb(183, 222, 252);
+    private readonly Settings settings;
     private readonly CheckBox enabled;
     private readonly Label status;
     private readonly Label saveStatus;
@@ -17,19 +18,20 @@ internal sealed class SettingsForm : Form
     private readonly Button launcher;
     private readonly Panel card;
     private readonly Bitmap snowImage;
-    private const int CardHeight = 694;
+    private const int CardHeight = 726;
     private Region? shape;
     private bool syncing, expanded;
 
     public SettingsForm(Settings settings, Icon icon, Action changed, Action toggleMolding,
         Action exit, Func<Task<bool>> save)
     {
+        this.settings = settings;
         using var panelIcon = new Icon(icon, 24, 24);
         snowImage = panelIcon.ToBitmap();
         Icon = icon;
         Text = "Desktop Snow";
         StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = settings.ShowOnTaskbar;
+        ShowInTaskbar = settings.ShowOnTaskbar && !settings.OnlyInTray;
         TopMost = true;
         FormBorderStyle = FormBorderStyle.None;
         BackColor = Background;
@@ -133,10 +135,18 @@ internal sealed class SettingsForm : Form
         AddRow(table, Toggle("Скрывать снег при захвате экрана", settings.HideFromCapture,
             value => settings.HideFromCapture = value), 32);
         AddRow(table, Toggle("Снизить нагрузку на ПК", settings.ReduceLoad, value => settings.ReduceLoad = value), 32);
-        AddRow(table, Toggle("Значок на панели задач", settings.ShowOnTaskbar, value =>
+        var taskbar = Toggle("Значок на панели задач", settings.ShowOnTaskbar, value =>
         {
             settings.ShowOnTaskbar = value;
-            ShowInTaskbar = value;
+            ShowInTaskbar = value && !settings.OnlyInTray;
+        });
+        taskbar.Enabled = !settings.OnlyInTray;
+        AddRow(table, taskbar, 32);
+        AddRow(table, Toggle("Только в трее (у часов)", settings.OnlyInTray, value =>
+        {
+            settings.OnlyInTray = value;
+            taskbar.Enabled = !value;
+            ShowInTaskbar = settings.ShowOnTaskbar && !value;
         }), 32);
         status = TextLabel("", Muted, 8);
         AddRow(table, status, 20);
@@ -223,7 +233,7 @@ internal sealed class SettingsForm : Form
 
     public void ShowLauncher()
     {
-        if (Visible) return;
+        if (Visible || settings.OnlyInTray) return;
         SetExpanded(ShowInTaskbar);
         PositionPanel(Screen.PrimaryScreen!.WorkingArea);
         if (ShowInTaskbar) WindowState = FormWindowState.Minimized;
@@ -250,6 +260,11 @@ internal sealed class SettingsForm : Form
     {
         SetExpanded(true);
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (!Visible)
+        {
+            PositionPanel(Screen.PrimaryScreen!.WorkingArea);
+            Show();
+        }
         PositionPanel(Screen.FromControl(this).WorkingArea);
         Activate();
         enabled.Select();
@@ -259,6 +274,12 @@ internal sealed class SettingsForm : Form
     {
         if (!expanded) return;
         Validate();
+        if (settings.OnlyInTray)
+        {
+            Hide();
+            SetExpanded(false);
+            return;
+        }
         if (ShowInTaskbar)
         {
             WindowState = FormWindowState.Minimized;
